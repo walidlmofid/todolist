@@ -199,16 +199,18 @@ function addGroup(name) {
   const group = { id: uid(), name, createdAt: now(), pos: nextPos(state.groups), priority: 0, sort: "manual" };
   state.groups.push(group);
   commit();
+  revealGroup(group.id);
   return group;
 }
 
-// Puts a group at a place in the list of the other groups (0 = top).
+// Puts a group at a place in the row of the other groups (0 = far left).
 function placeGroup(id, index) {
   const group = state.groups.find(g => g.id === id);
   const others = state.groups.filter(g => g.id !== id);
   if (index < 0 || index > others.length) return;
   group.pos = between(others[index - 1], others[index]);
   commit();
+  revealGroup(id);
 }
 
 function shiftGroup(id, step) {
@@ -730,10 +732,10 @@ function prioritySelect(item) {
 }
 
 const ARROWS = {
-  top: "M6 4h12M12 20V9M7 13l5-5 5 5",
-  up: "M12 19V5M7 10l5-5 5 5",
-  down: "M12 5v14M7 14l5 5 5-5",
-  bottom: "M6 20h12M12 4v11M7 11l5 5 5-5",
+  first: "M4 6v12M20 12H9M13 17l-5-5 5-5",
+  left: "M19 12H5M10 17l-5-5 5-5",
+  right: "M5 12h14M14 17l5-5-5-5",
+  last: "M20 6v12M4 12h11M11 17l5-5-5-5",
 };
 
 const COPY_ICON = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>';
@@ -784,7 +786,13 @@ function render() {
   taskGroupSelect.replaceChildren(...groupOptions(selected));
   if (!state.groups.some(g => g.id === selected)) taskGroupSelect.value = DEFAULT_GROUP_ID;
 
+  // Every group is drawn again, so keep each task list scrolled where it was.
+  const scrolled = new Map([...groupsEl.children].map(s => [s.dataset.id, s.querySelector(".tasks").scrollTop]));
   groupsEl.replaceChildren(...state.groups.map(renderGroup));
+  for (const section of groupsEl.children) {
+    const top = scrolled.get(section.dataset.id);
+    if (top) section.querySelector(".tasks").scrollTop = top;
+  }
   renderStats();
   renderToolbar();
   renderSync();
@@ -871,26 +879,26 @@ function renderGroup(group, index) {
 
   const first = index === 0;
   const last = index === state.groups.length - 1;
-  const tools = el("div", { className: "group-tools" }, [
-    prioritySelect(group),
-    arrowButton("top", "Move group to the top", first, () => placeGroup(group.id, 0)),
-    arrowButton("up", "Move group up", first, () => shiftGroup(group.id, -1)),
-    arrowButton("down", "Move group down", last, () => shiftGroup(group.id, 1)),
-    arrowButton("bottom", "Move group to the bottom", last, () => placeGroup(group.id, state.groups.length - 1)),
+  const arrows = el("div", { className: "group-arrows" }, [
+    arrowButton("first", "Move group to the far left", first, () => placeGroup(group.id, 0)),
+    arrowButton("left", "Move group left", first, () => shiftGroup(group.id, -1)),
+    arrowButton("right", "Move group right", last, () => shiftGroup(group.id, 1)),
+    arrowButton("last", "Move group to the far right", last, () => placeGroup(group.id, state.groups.length - 1)),
   ]);
 
+  const settings = el("div", { className: "group-settings" }, [sortSelect(group), prioritySelect(group)]);
   if (group.id !== DEFAULT_GROUP_ID) {
-    tools.append(
-      el("button", { className: "icon-btn", title: "Rename group", textContent: "✎", onclick: () => renameGroup(group.id) }),
+    settings.append(
+      el("button", { className: "icon-btn rename-btn", title: "Rename group", textContent: "✎", onclick: () => renameGroup(group.id) }),
       el("button", { className: "icon-btn danger", title: "Delete group", textContent: "✕", onclick: () => deleteGroup(group.id) }),
     );
   }
 
   const header = el("div", { className: "group-header", draggable: true, title: "Drag to reorder groups" }, [
     el("span", { className: "group-name", textContent: group.name }),
-    sortSelect(group),
     el("span", { className: "group-count", textContent: `${doneCount}/${tasks.length}` }),
-    tools,
+    arrows,
+    settings,
   ]);
 
   const list = el("ul", { className: "tasks" },
@@ -898,6 +906,7 @@ function renderGroup(group, index) {
   );
 
   const section = el("section", { className: `group gp${group.priority}` }, [header, list]);
+  section.dataset.id = group.id;
 
   header.addEventListener("dragstart", e => {
     e.dataTransfer.setData(GROUP_DRAG, group.id);
@@ -906,18 +915,18 @@ function renderGroup(group, index) {
   });
   header.addEventListener("dragend", () => section.classList.remove("dragging"));
 
-  const clearMarks = () => section.classList.remove("drop-target", "drop-above", "drop-below");
-  const dropsBelow = e => {
+  const clearMarks = () => section.classList.remove("drop-target", "drop-left", "drop-right");
+  const dropsRight = e => {
     const box = section.getBoundingClientRect();
-    return e.clientY > box.top + box.height / 2;
+    return e.clientX > box.left + box.width / 2;
   };
 
-  // A dragged group lands above or below this one; a dragged task lands at the end of it.
+  // A dragged group lands to the left or right of this one; a dragged task lands at the end of it.
   section.addEventListener("dragover", e => {
     e.preventDefault();
     clearMarks();
     if (!isGroupDrag(e)) section.classList.add("drop-target");
-    else section.classList.add(dropsBelow(e) ? "drop-below" : "drop-above");
+    else section.classList.add(dropsRight(e) ? "drop-right" : "drop-left");
   });
   section.addEventListener("dragleave", e => {
     if (!section.contains(e.relatedTarget)) clearMarks();
@@ -929,7 +938,7 @@ function renderGroup(group, index) {
       const id = e.dataTransfer.getData(GROUP_DRAG);
       if (id === group.id) return;
       const others = state.groups.filter(g => g.id !== id);
-      placeGroup(id, others.findIndex(g => g.id === group.id) + (dropsBelow(e) ? 1 : 0));
+      placeGroup(id, others.findIndex(g => g.id === group.id) + (dropsRight(e) ? 1 : 0));
       return;
     }
     const id = e.dataTransfer.getData("text/plain");
@@ -939,6 +948,20 @@ function renderGroup(group, index) {
   });
 
   return section;
+}
+
+// Scrolls the row of groups sideways (never the page) until a group is in view,
+// e.g. a new group, which is added at the far right.
+function revealGroup(id) {
+  const section = [...groupsEl.children].find(s => s.dataset.id === id);
+  if (!section) return;
+  const margin = 24;
+  const view = groupsEl.getBoundingClientRect();
+  const box = section.getBoundingClientRect();
+  let shift = 0;
+  if (box.left < view.left + margin) shift = box.left - view.left - margin;
+  else if (box.right > view.right - margin) shift = Math.min(box.right - view.right + margin, box.left - view.left - margin);
+  if (shift) groupsEl.scrollBy({ left: shift, behavior: "smooth" });
 }
 
 // In a sorted group, dropping a task on another task just moves it into the group.

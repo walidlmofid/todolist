@@ -114,10 +114,14 @@ body {
   .nav-date { display: none; }
 }
 
+/* The row of groups uses the full window width; everything else keeps its own width. */
 .app {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 0 24px 80px;
+  padding: 0 0 80px;
+}
+
+.hero, .composer, .stats, .toolbar {
+  padding-left: 24px;
+  padding-right: 24px;
 }
 
 /* Hero */
@@ -142,7 +146,7 @@ body {
 
 /* Forms */
 .composer {
-  max-width: 680px;
+  max-width: 728px;
   margin: 0 auto;
 }
 
@@ -202,7 +206,7 @@ button.secondary:hover { border-color: #3d3d3d; background: #141414; }
 .stats {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  max-width: 720px;
+  max-width: 768px;
   margin: 56px auto 64px;
   text-align: center;
 }
@@ -230,50 +234,76 @@ button.secondary:hover { border-color: #3d3d3d; background: #141414; }
   #task-form button.primary { flex: 1 1 auto; }
 }
 
-/* Groups */
+/* Groups: a row of columns that scrolls sideways. Each column is at most one
+   screen tall and its tasks scroll inside it, so a long group can't bury the others. */
 #groups {
-  columns: 440px 2;
-  column-gap: 20px;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  overflow-x: auto;
+  padding: 4px 24px 14px;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #3a3a3a transparent;
 }
 
 .group {
+  flex: 0 0 380px;
+  display: flex;
+  flex-direction: column;
+  max-height: max(320px, calc(100vh - 130px));
+  max-height: max(320px, calc(100dvh - 130px));
   background: var(--card);
   border: 1px solid var(--border-soft);
   border-radius: 6px;
   overflow: hidden;
-  margin-bottom: 20px;
-  break-inside: avoid;
   transition: border-color 0.15s;
 }
 
 .group:hover { border-color: var(--border); }
 .group.drop-target { border-color: var(--accent); }
 .group.dragging { opacity: 0.4; }
-.group.drop-above { box-shadow: 0 -3px 0 var(--accent); }
-.group.drop-below { box-shadow: 0 3px 0 var(--accent); }
+.group.drop-left { box-shadow: -4px 0 0 var(--accent); }
+.group.drop-right { box-shadow: 4px 0 0 var(--accent); }
 
 /* Groups with a priority get a colored edge. */
 .group.gp1 { border-left: 3px solid var(--p1); }
 .group.gp2 { border-left: 3px solid var(--p2); }
 .group.gp3 { border-left: 3px solid var(--p3); }
 
+/* Name, count and move buttons on top; sort, priority, rename and delete below. */
 .group-header {
+  flex-shrink: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 16px 18px;
+  row-gap: 10px;
+  padding: 14px 16px;
   background: var(--card-head);
   border-bottom: 1px solid var(--border-soft);
   cursor: grab;
 }
 
-.group-tools {
+.group-arrows {
   display: flex;
-  align-items: center;
   gap: 2px;
+  margin-left: auto;
 }
 
-.group-tools .priority { margin-right: 6px; }
+.group-settings {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* In a narrow column the menus shrink (cutting their text short) so the buttons next to them still fit. */
+.group-settings, .task-controls,
+.group-settings select, .task-controls select { min-width: 0; }
+.group-settings .priority, .task-controls .priority { flex-shrink: 0; }
+
+.group-settings .rename-btn { margin-left: auto; }
 
 .arrow-btn {
   display: grid;
@@ -285,7 +315,7 @@ button.secondary:hover { border-color: #3d3d3d; background: #141414; }
   font-weight: 700;
   font-size: 17px;
   letter-spacing: -0.01em;
-  flex: 1;
+  flex: 1 1 100px;
   min-width: 0;
   word-break: break-word;
 }
@@ -317,7 +347,11 @@ button.secondary:hover { border-color: #3d3d3d; background: #141414; }
   list-style: none;
   margin: 0;
   padding: 0;
+  flex: 1 1 auto;
   min-height: 8px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #3a3a3a transparent;
 }
 
 .empty {
@@ -326,12 +360,14 @@ button.secondary:hover { border-color: #3d3d3d; background: #141414; }
   font-size: 14px;
 }
 
-/* Task row */
+/* Task row: text on top, its buttons on a line underneath. */
 .task {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
-  gap: 14px;
-  padding: 14px 18px;
+  gap: 12px;
+  row-gap: 10px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--border-soft);
   cursor: grab;
 }
@@ -406,8 +442,11 @@ button.secondary:hover { border-color: #3d3d3d; background: #141414; }
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-shrink: 0;
+  flex-basis: 100%;
+  padding-left: 32px;
 }
+
+.task-controls .copy-btn { margin-left: auto; }
 
 .task select,
 .group-header select {
@@ -426,18 +465,14 @@ button.secondary:hover { border-color: #3d3d3d; background: #141414; }
 .priority option { color: var(--text); background: var(--card); }
 .task.done .priority { opacity: 0.5; }
 
-/* Phones: the controls move to their own line under the task / group name. */
+/* Phones: one group fills most of the screen with the next one peeking in,
+   a swipe stops cleanly on the next group, and the group buttons are bigger. */
 @media (max-width: 560px) {
-  .task { flex-wrap: wrap; row-gap: 10px; }
-  .task-controls { flex-basis: 100%; padding-left: 34px; }
-  .task-controls .copy-btn { margin-left: auto; }
-  .group-header { flex-wrap: wrap; row-gap: 10px; }
-  .group-tools { flex-basis: 100%; }
-  .group-tools .priority { margin-right: auto; }
-  .group-tools { flex-wrap: wrap; }
-  .group-tools .icon-btn { font-size: 17px; padding: 7px 9px; }
-  .group-tools .arrow-btn { padding: 7px; }
-  .group-tools .arrow-btn svg { width: 18px; height: 18px; }
+  #groups { scroll-snap-type: x mandatory; scroll-padding-inline: 24px; }
+  .group { flex-basis: calc(100vw - 56px); scroll-snap-align: start; }
+  .group-header .icon-btn { font-size: 17px; padding: 7px 9px; }
+  .group-header .arrow-btn { padding: 7px; }
+  .group-header .arrow-btn svg { width: 18px; height: 18px; }
 }
 
 /* Settings dialog */
@@ -571,16 +606,11 @@ dialog h3 {
   accent-color: var(--accent);
 }
 
-/* Very small phones: tighter group buttons so they stay on one line. */
+/* Very small phones: tighter group buttons so they fit. */
 @media (max-width: 380px) {
   .group-header { padding-left: 14px; padding-right: 14px; }
-  .group-tools .icon-btn, .group-tools .arrow-btn { padding: 7px 5px; }
+  .group-header .icon-btn, .group-header .arrow-btn { padding: 7px 5px; }
 }
-
-/* Group header: wraps onto a second line when the card is too narrow. */
-.group-header { flex-wrap: wrap; row-gap: 10px; }
-.group-name { min-width: 90px; }
-.group-tools { margin-left: auto; }
 
 /* Sort menu with a small sort icon in front. */
 .group-header .sort-select {
